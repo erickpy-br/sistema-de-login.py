@@ -3,10 +3,13 @@ import os
 import customtkinter as ctk
 from PIL import Image
 
+from database import BancoDeDados, ErroCadastro
+
 
 class App(ctk.CTk):
     def __init__(self):
         super().__init__()
+        self.banco = BancoDeDados()
         self.configuracao_da_janela_inicial()
         self.tela_de_login()
 
@@ -124,14 +127,28 @@ class App(ctk.CTk):
             self.senha_login_entry.configure(show="*")
 
     def fazer_login(self):
-        """Informa que a autenticação ainda está em desenvolvimento."""
-        self.lb_status.configure(text="Autenticação ainda em desenvolvimento.")
+        """Valida as credenciais no banco de dados."""
+        try:
+            usuario = self.banco.verificar_login(
+                self.username_login_entry.get(),
+                self.senha_login_entry.get(),
+            )
+        except ErroCadastro as erro:
+            self.lb_status.configure(text=str(erro))
+            return
+        if usuario is None:
+            self.lb_status.configure(
+                text="Dados não encontrados. Verifique ou cadastre-se."
+            )
+            return
+        self.lb_status.configure(text="")
+        self.tela_principal(usuario)
 
     def tela_de_cadastro(self):
         """Troca o formulário de login pelo de cadastro."""
         self.frame_login.place_forget()
 
-        self.frame_cadastro = ctk.CTkFrame(self, width=350, height=350)
+        self.frame_cadastro = ctk.CTkFrame(self, width=350, height=380)
         self.frame_cadastro.place(x=350, y=10)
 
         lb_title = ctk.CTkLabel(
@@ -139,44 +156,105 @@ class App(ctk.CTk):
             text="Crie sua conta",
             font=("Century Gothic", 22, "bold"),
         )
-        lb_title.grid(row=0, column=0, padx=10, pady=10)
+        lb_title.grid(row=0, column=0, padx=10, pady=8)
 
         self.username_cadastro_entry = ctk.CTkEntry(
-            self.frame_cadastro,
-            width=300,
+            self.frame_cadastro, width=300,
             placeholder_text="Seu nome de usuário...",
-            font=("Century Gothic", 16, "bold"),
-            corner_radius=15,
+            font=("Century Gothic", 15, "bold"), corner_radius=15,
         )
-        self.username_cadastro_entry.grid(row=1, column=0, pady=10, padx=10)
+        self.username_cadastro_entry.grid(row=1, column=0, pady=6, padx=10)
+
+        self.email_cadastro_entry = ctk.CTkEntry(
+            self.frame_cadastro, width=300,
+            placeholder_text="Seu e-mail...",
+            font=("Century Gothic", 15, "bold"), corner_radius=15,
+        )
+        self.email_cadastro_entry.grid(row=2, column=0, pady=6, padx=10)
 
         self.senha_cadastro_entry = ctk.CTkEntry(
-            self.frame_cadastro,
-            width=300,
+            self.frame_cadastro, width=300,
             placeholder_text="Sua senha...",
-            font=("Century Gothic", 16, "bold"),
-            corner_radius=15,
-            show="*",
+            font=("Century Gothic", 15, "bold"), corner_radius=15, show="*",
         )
-        self.senha_cadastro_entry.grid(row=2, column=0, pady=10, padx=10)
+        self.senha_cadastro_entry.grid(row=3, column=0, pady=6, padx=10)
+
+        self.confirma_senha_entry = ctk.CTkEntry(
+            self.frame_cadastro, width=300,
+            placeholder_text="Confirme sua senha...",
+            font=("Century Gothic", 15, "bold"), corner_radius=15, show="*",
+        )
+        self.confirma_senha_entry.grid(row=4, column=0, pady=6, padx=10)
 
         self.lb_status_cadastro = ctk.CTkLabel(
-            self.frame_cadastro,
-            text="Cadastro ainda em desenvolvimento.",
-            font=("Century Gothic", 11),
-            text_color="#f2c94c",
+            self.frame_cadastro, text="",
+            font=("Century Gothic", 11), text_color="#f2c94c",
+            wraplength=300,
         )
-        self.lb_status_cadastro.grid(row=3, column=0, pady=10, padx=10)
+        self.lb_status_cadastro.grid(row=5, column=0, pady=6, padx=10)
+
+        btn_cadastrar = ctk.CTkButton(
+            self.frame_cadastro, width=300, fg_color="green",
+            text="Cadastrar",
+            font=("Century Gothic", 16, "bold"), corner_radius=15,
+            command=self.cadastrar_usuario,
+        )
+        btn_cadastrar.grid(row=6, column=0, pady=6, padx=10)
 
         btn_voltar = ctk.CTkButton(
-            self.frame_cadastro,
-            width=300,
+            self.frame_cadastro, width=300,
             text="Voltar para o Login",
-            font=("Century Gothic", 16, "bold"),
-            corner_radius=15,
+            font=("Century Gothic", 16, "bold"), corner_radius=15,
             command=self.voltar_para_login,
         )
-        btn_voltar.grid(row=4, column=0, pady=10, padx=10)
+        btn_voltar.grid(row=7, column=0, pady=6, padx=10)
+
+    def cadastrar_usuario(self):
+        """Cadastra o usuário e volta para a tela de login."""
+        try:
+            usuario = self.banco.cadastrar_usuario(
+                self.username_cadastro_entry.get(),
+                self.email_cadastro_entry.get(),
+                self.senha_cadastro_entry.get(),
+                self.confirma_senha_entry.get(),
+            )
+        except ErroCadastro as erro:
+            self.lb_status_cadastro.configure(text=str(erro))
+            return
+        for entrada in (
+            self.username_cadastro_entry,
+            self.email_cadastro_entry,
+            self.senha_cadastro_entry,
+            self.confirma_senha_entry,
+        ):
+            entrada.delete(0, "end")
+        self.voltar_para_login()
+        self.lb_status.configure(
+            text=f"Parabéns, {usuario}! Cadastro feito. Faça login."
+        )
+
+    def tela_principal(self, usuario):
+        """Painel simples exibido após o login."""
+        self.frame_login.place_forget()
+        self.frame_principal = ctk.CTkFrame(self, width=350, height=350)
+        self.frame_principal.place(x=350, y=10)
+        lb = ctk.CTkLabel(
+            self.frame_principal,
+            text=f"Bem-vindo, {usuario}!\nLogin feito com sucesso.",
+            font=("Century Gothic", 20, "bold"),
+        )
+        lb.grid(row=0, column=0, padx=10, pady=30)
+        btn_sair = ctk.CTkButton(
+            self.frame_principal, width=300, text="Sair",
+            font=("Century Gothic", 16, "bold"), corner_radius=15,
+            command=self.sair,
+        )
+        btn_sair.grid(row=1, column=0, padx=10, pady=10)
+
+    def sair(self):
+        self.frame_principal.place_forget()
+        self.senha_login_entry.delete(0, "end")
+        self.frame_login.place(x=350, y=10)
 
     def voltar_para_login(self):
         """Volta do formulário de cadastro para o de login."""
